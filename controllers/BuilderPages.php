@@ -1617,7 +1617,6 @@ class BuilderPages extends Controller
 
     private function announceCommandResult($result): void
     {
-        // Builder notifications have no Promise handler and must not hold up the response.
         $history = app(PageCommandHistory::class);
         $this->dispatchBrowserEvent('hucr:draft-version', [
             'pageId' => $result->pageId,

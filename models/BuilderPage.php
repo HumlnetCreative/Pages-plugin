@@ -76,8 +76,7 @@ class BuilderPage extends Model
             ]));
         }
         if (isset($this->revisionAuditChanges['fullslug'])) {
-            foreach ($this->children as $child) {
-                $child->fullslug = $child->buildFullslug();
+            foreach ($this->children()->get() as $child) {
                 $child->save();
             }
         }
@@ -232,7 +231,7 @@ class BuilderPage extends Model
         if ($this->is_home) {
             return '';
         }
-        $prefix = $this->parent ? trim($this->parent->fullslug, '/') : '';
+        $prefix = $this->parent_id ? trim((string) $this->parent()->value('fullslug'), '/') : '';
         return trim($prefix . '/' . $this->slug, '/');
     }
 

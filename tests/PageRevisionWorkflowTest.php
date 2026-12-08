@@ -284,6 +284,8 @@ final class PageRevisionWorkflowTest extends PluginTestCase
     public function testDescendantsSaveOnlyWhenTheirPathChanges(): void
     {
         $parent = $this->page('parent-path', 'Parent page');
+        $parent->load('children');
+        $this->assertTrue($parent->children->isEmpty());
         $child = $this->page('child-path', 'Child page');
         $child->parent_id = $parent->id;
         $child->save();
@@ -291,6 +293,8 @@ final class PageRevisionWorkflowTest extends PluginTestCase
         $grandchild = $this->page('grandchild-path', 'Grandchild page');
         $grandchild->parent_id = $child->id;
         $grandchild->save();
+        $this->assertSame('parent-path/child-path', $child->fresh()->fullslug);
+        $this->assertSame('parent-path/child-path/grandchild-path', $grandchild->fresh()->fullslug);
 
         $descendantSaves = 0;
         BuilderPage::saving(static function (BuilderPage $page) use ($child, $grandchild, &$descendantSaves): void {

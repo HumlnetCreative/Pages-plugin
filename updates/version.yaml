@@ -224,3 +224,5 @@ v4.4.4:
     - 'Preserve non-form page style settings and avoid saving descendants on non-URL edits'
 v4.4.5:
     - 'Finish Builder requests after the draft and canvas notifications'
+v4.4.6:
+    - 'Refresh page relations when updating paths and complete notifications on older October releases'

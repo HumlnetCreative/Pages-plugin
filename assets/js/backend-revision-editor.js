@@ -64,7 +64,19 @@
         context.options.data.active_inspector_tab = activeInspectorTab;
     });
 
-    document.addEventListener('hucr:draft-version', function(event) {
+    function onBuilderNotification(name, update) {
+        document.addEventListener(name, function(event) {
+            try {
+                update(event);
+            }
+            finally {
+                // Older October releases can wait for this notification before applying the response.
+                event.detail?.promise?.resolve();
+            }
+        });
+    }
+
+    onBuilderNotification('hucr:draft-version', function(event) {
         const status = revisionStatus();
         if (!status || Number(status.dataset.pageId) !== Number(event.detail?.pageId)) {
             return;
@@ -100,7 +112,7 @@
         }
     });
 
-    document.addEventListener('hucr:publication-preflight-refreshed', function(event) {
+    onBuilderNotification('hucr:publication-preflight-refreshed', function(event) {
         const status = revisionStatus();
         if (!status || Number(status.dataset.pageId) !== Number(event.detail?.pageId)) {
             return;
@@ -1108,11 +1120,11 @@
         });
     }
 
-    document.addEventListener('hucr:canvas-refresh', function() {
+    onBuilderNotification('hucr:canvas-refresh', function() {
         initializeCanvases(document);
     });
 
-    document.addEventListener('hucr:canvas-section-updated', function(event) {
+    onBuilderNotification('hucr:canvas-section-updated', function(event) {
         const section = event.detail?.section;
         if (!section?.uuid) {
             return;
