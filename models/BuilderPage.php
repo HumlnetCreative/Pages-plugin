@@ -75,9 +75,11 @@ class BuilderPage extends Model
                 'style' => [],
             ]));
         }
-        foreach ($this->children as $child) {
-            $child->fullslug = $child->buildFullslug();
-            $child->save();
+        if (isset($this->revisionAuditChanges['fullslug'])) {
+            foreach ($this->children as $child) {
+                $child->fullslug = $child->buildFullslug();
+                $child->save();
+            }
         }
         if ($this->revisionWasNew || $this->revisionAuditChanges) {
             app(DraftStateService::class)->touch(

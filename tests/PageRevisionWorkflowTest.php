@@ -281,6 +281,34 @@ final class PageRevisionWorkflowTest extends PluginTestCase
         $this->assertSame($secondUser->id, PageEditLock::where('page_id', $page->id)->value('user_id'));
     }
 
+    public function testDescendantsSaveOnlyWhenTheirPathChanges(): void
+    {
+        $parent = $this->page('parent-path', 'Parent page');
+        $child = $this->page('child-path', 'Child page');
+        $child->parent_id = $parent->id;
+        $child->save();
+
+        $grandchild = $this->page('grandchild-path', 'Grandchild page');
+        $grandchild->parent_id = $child->id;
+        $grandchild->save();
+
+        $descendantSaves = 0;
+        BuilderPage::saving(static function (BuilderPage $page) use ($child, $grandchild, &$descendantSaves): void {
+            if (in_array($page->id, [$child->id, $grandchild->id], true)) {
+                $descendantSaves++;
+            }
+        });
+        $parent->title = 'Updated parent title';
+        $parent->save();
+        $this->assertSame(0, $descendantSaves);
+
+        $parent->slug = 'new-parent-path';
+        $parent->save();
+        $this->assertSame(2, $descendantSaves);
+        $this->assertSame('new-parent-path/child-path', $child->fresh()->fullslug);
+        $this->assertSame('new-parent-path/child-path/grandchild-path', $grandchild->fresh()->fullslug);
+    }
+
     private function page(string $slug, string $title): BuilderPage
     {
         return BuilderPage::create([

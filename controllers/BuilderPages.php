@@ -361,6 +361,21 @@ class BuilderPages extends Controller
         ];
     }
 
+    /** The inspector submits its style fields only, so keep settings managed outside the form. */
+    public function formBeforeUpdate($model): void
+    {
+        if (!$model instanceof BuilderPage) {
+            return;
+        }
+
+        $existingStyle = (array) $model->style;
+        $model->bindEventOnce('model.beforeSave', static function () use ($model, $existingStyle): void {
+            if ($model->isDirty('style')) {
+                $model->style = array_replace_recursive($existingStyle, (array) $model->style);
+            }
+        });
+    }
+
     /** Releases the soft lock when the standard Save & close action ends the editor. */
     public function formAfterSave($model): void
     {
