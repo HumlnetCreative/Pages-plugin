@@ -222,3 +222,5 @@ v4.4.3:
     - 'Allow editors to release their Page Builder lock from the toolbar'
 v4.4.4:
     - 'Preserve non-form page style settings and avoid saving descendants on non-URL edits'
+v4.4.5:
+    - 'Finish Builder requests after the draft and canvas notifications'

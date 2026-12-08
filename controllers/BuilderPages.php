@@ -137,7 +137,7 @@ class BuilderPages extends Controller
 
         if ($view === 'canvas') {
             $page = $this->pageForRequest();
-            $this->dispatchBrowserEventAsync('hucr:canvas-refresh');
+            $this->dispatchBrowserEvent('hucr:canvas-refresh');
 
             return [
                 '#hucr-builder-canvas-content' => $this->makePartial('canvas', [
@@ -282,7 +282,7 @@ class BuilderPages extends Controller
         ]);
         $this->announceCommandResult($result);
         $section->refresh()->load(['items', 'slider', 'faq_group', 'gallery.images']);
-        $this->dispatchBrowserEventAsync('hucr:canvas-section-updated', [
+        $this->dispatchBrowserEvent('hucr:canvas-section-updated', [
             'section' => app(CanvasSectionPresenter::class)->present($section),
         ]);
         Flash::success('Rychlá úprava sekce byla uložena.');
@@ -332,10 +332,7 @@ class BuilderPages extends Controller
         $response = $this->asExtension('FormController')->update_onSave($page->id, $context);
         $page = BuilderPage::withoutGlobalScopes()->findOrFail($page->id);
         app(PageCommandHistory::class)->synchronize($page->id, (int) $page->draft_version);
-        // October 4.3's response bridge maps this queue method to a non-blocking
-        // browser event. The synchronous variant is mapped to an awaited event
-        // and would prevent the relation DOM patches below from being applied.
-        $this->dispatchBrowserEventAsync('hucr:draft-version', [
+        $this->dispatchBrowserEvent('hucr:draft-version', [
             'pageId' => $page->id,
             'draftVersion' => (int) $page->draft_version,
             'hasDraft' => (bool) $page->has_draft,
@@ -349,7 +346,7 @@ class BuilderPages extends Controller
     {
         $page = $this->pageForRequest($recordId);
         $publicationPreflight = app(PagePublicationPreflight::class)->inspect($page, true);
-        $this->dispatchBrowserEventAsync('hucr:publication-preflight-refreshed', [
+        $this->dispatchBrowserEvent('hucr:publication-preflight-refreshed', [
             'pageId' => (int) $page->id,
             'fullslug' => (string) $page->fullslug,
         ]);
@@ -649,7 +646,7 @@ class BuilderPages extends Controller
 
         $response = $this->asExtension('RelationController')->relationRefresh($field);
         if ($field === 'sections') {
-            $this->dispatchBrowserEventAsync('hucr:canvas-refresh', ['selectedUuid' => $model->uuid]);
+            $this->dispatchBrowserEvent('hucr:canvas-refresh', ['selectedUuid' => $model->uuid]);
             $response['#hucr-builder-canvas-content'] = $this->makePartial('canvas', [
                 'canvasSections' => $this->canvasSections($page),
                 'selectedCanvasUuid' => $model->uuid,
@@ -1188,7 +1185,7 @@ class BuilderPages extends Controller
             : 'Sekce byla přidána do stránky.');
 
         $selectedUuid = $result->data['section_uuid'];
-        $this->dispatchBrowserEventAsync('hucr:canvas-refresh', ['selectedUuid' => $selectedUuid]);
+        $this->dispatchBrowserEvent('hucr:canvas-refresh', ['selectedUuid' => $selectedUuid]);
 
         return $this->relationRefresh('sections') + [
             '#hucr-builder-canvas-content' => $this->makePartial('canvas', [
@@ -1620,8 +1617,9 @@ class BuilderPages extends Controller
 
     private function announceCommandResult($result): void
     {
+        // Builder notifications have no Promise handler and must not hold up the response.
         $history = app(PageCommandHistory::class);
-        $this->dispatchBrowserEventAsync('hucr:draft-version', [
+        $this->dispatchBrowserEvent('hucr:draft-version', [
             'pageId' => $result->pageId,
             'draftVersion' => $result->draftVersion,
             'hasDraft' => true,
@@ -1635,7 +1633,7 @@ class BuilderPages extends Controller
     {
         $this->asExtension('RelationController')->initRelation($page, 'sections');
         $selectedUuid ??= (string) request()->input('selected_canvas_uuid');
-        $this->dispatchBrowserEventAsync('hucr:canvas-refresh', ['selectedUuid' => $selectedUuid]);
+        $this->dispatchBrowserEvent('hucr:canvas-refresh', ['selectedUuid' => $selectedUuid]);
 
         return $this->asExtension('RelationController')->relationRefresh('sections') + [
             '#hucr-builder-canvas-content' => $this->makePartial('canvas', [
