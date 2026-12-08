@@ -42,6 +42,11 @@
             ? 'Koncept obnovený z verze '.$draftSourceVersion.' je uložený. Nejde o novou publikovanou verzi.'
             : ($draft ? 'Koncept je uložený.' : ''); ?>
         <small data-hucr-save-status data-saved-label="<?= e($savedStatus ?: 'Koncept je uložený.') ?>"><?= e($savedStatus) ?></small>
+        <?php if (!$pageReadOnly): ?>
+            <div>
+                <button type="button" class="btn btn-link btn-sm p-0" data-hucr-release-lock data-request="onReleaseLock" data-request-form="#hucr-editor-lock-form" data-request-data="page_id: <?= (int) $builderPage->id ?>" data-load-indicator="Uvolňuji zámek…" data-request-confirm="Uvolnit zámek a zavřít editor? Neuložené změny se ztratí."><i class="icon-unlock" aria-hidden="true"></i> Uvolnit zámek</button>
+            </div>
+        <?php endif ?>
     </div>
     <div class="hucr-revision-status__actions">
         <?php if (!$pageReadOnly): ?>

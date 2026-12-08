@@ -32,29 +32,32 @@ final class PageEditLockService
                 return new PageLockState($lock, true);
             }
 
-            $writable = (int) $lock->user_id === (int) $user->id
-                && hash_equals((string) $lock->editor_session_uuid, $sessionId);
-            if ($writable) {
-                $lock->heartbeat_at = now();
-                $lock->save();
-            }
-
-            return new PageLockState($lock, $writable);
+            return $this->renewOwnedLock($lock, $user, $sessionId);
         });
     }
 
-    public function assertWritable(BuilderPage $page, User $user, string $sessionId): void
+    public function assertWritable(BuilderPage $page, User $user, string $sessionId, bool $requireExisting = false): void
     {
-        $state = $this->acquire($page, $user, $sessionId);
+        $state = $requireExisting ? $this->heartbeat($page, $user, $sessionId) : $this->acquire($page, $user, $sessionId);
+        if (!$state) {
+            throw new \ApplicationException('Zámek stránky už není aktivní. Pro další úpravy stránku otevřete znovu.');
+        }
         if (!$state->writable) {
             $owner = $state->lock->user?->full_name ?: $state->lock->user?->login ?: 'jiný uživatel';
             throw new \ApplicationException("Stránku právě upravuje {$owner}. Otevřela se pouze pro čtení.");
         }
     }
 
-    public function heartbeat(BuilderPage $page, User $user, string $sessionId): PageLockState
+    public function heartbeat(BuilderPage $page, User $user, string $sessionId): ?PageLockState
     {
-        return $this->acquire($page, $user, $sessionId);
+        return DB::transaction(function () use ($page, $user, $sessionId): ?PageLockState {
+            $lock = PageEditLock::where('page_id', $page->id)->lockForUpdate()->first();
+            if (!$lock || $this->isExpired($lock)) {
+                return null;
+            }
+
+            return $this->renewOwnedLock($lock, $user, $sessionId);
+        });
     }
 
     public function takeover(BuilderPage $page, User $user, string $sessionId): PageEditLock
@@ -86,6 +89,18 @@ final class PageEditLockService
             ->where('user_id', $user->id)
             ->where('editor_session_uuid', $sessionId)
             ->delete() > 0;
+    }
+
+    private function renewOwnedLock(PageEditLock $lock, User $user, string $sessionId): PageLockState
+    {
+        $writable = (int) $lock->user_id === (int) $user->id
+            && hash_equals((string) $lock->editor_session_uuid, $sessionId);
+        if ($writable) {
+            $lock->heartbeat_at = now();
+            $lock->save();
+        }
+
+        return new PageLockState($lock, $writable);
     }
 
     public function isExpired(PageEditLock $lock): bool

@@ -90,9 +90,15 @@ class BuilderPages extends Controller
         $page = $this->formGetModel();
         $user = BackendAuth::getUser();
         $canEdit = $user && BackendAuth::userHasPermission('humlnetcreative.pages.draft.edit');
-        $state = $canEdit
-            ? app(PageEditLockService::class)->acquire($page, $user, app(EditorSessionService::class)->id())
-            : null;
+        $state = null;
+        if ($canEdit) {
+            $locks = app(PageEditLockService::class);
+            $sessionId = app(EditorSessionService::class)->id();
+            // October executes the page action before running each AJAX handler.
+            $state = $this->getAjaxHandler()
+                ? $locks->heartbeat($page, $user, $sessionId)
+                : $locks->acquire($page, $user, $sessionId);
+        }
 
         $this->vars['pageLockState'] = $state;
         $this->vars['pageReadOnly'] = !$state?->writable;
@@ -319,15 +325,11 @@ class BuilderPages extends Controller
     }
 
     /** Keeps the browser's optimistic draft version synchronized after normal page-field saves. */
-    public function onSave($recordId = null)
+    public function update_onSave($recordId = null, $context = null)
     {
-        if ($this->action === 'create') {
-            return $this->asExtension('FormController')->create_onSave();
-        }
-
         $page = $this->pageForRequest($recordId);
         $this->assertWritablePage($page);
-        $response = $this->asExtension('FormController')->update_onSave($page->id);
+        $response = $this->asExtension('FormController')->update_onSave($page->id, $context);
         $page = BuilderPage::withoutGlobalScopes()->findOrFail($page->id);
         app(PageCommandHistory::class)->synchronize($page->id, (int) $page->draft_version);
         // October 4.3's response bridge maps this queue method to a non-blocking
@@ -463,8 +465,8 @@ class BuilderPages extends Controller
             BackendAuth::getUser(),
             app(EditorSessionService::class)->id(),
         );
-        if (!$state->writable) {
-            throw new \ApplicationException('Zámek stránky už patří jinému editoru. Obnovte stránku; další zápis je zablokovaný.');
+        if (!$state?->writable) {
+            throw new \ApplicationException('Tato relace už nemá zámek stránky. Pro další úpravy ji otevřete znovu.');
         }
 
         return [];
@@ -487,11 +489,13 @@ class BuilderPages extends Controller
     public function onReleaseLock($recordId = null)
     {
         $page = $this->pageForRequest($recordId);
-        app(PageEditLockService::class)->release(
+        if (app(PageEditLockService::class)->release(
             $page,
             BackendAuth::getUser(),
             app(EditorSessionService::class)->id(),
-        );
+        )) {
+            Flash::success('Zámek je uvolněný. Stránku může upravovat jiný editor.');
+        }
 
         return Backend::redirect('humlnetcreative/pages/builderpages');
     }
@@ -517,7 +521,7 @@ class BuilderPages extends Controller
             throw new \ApplicationException('Publikovanou stránku odstraňte řízeným návrhem 410/301 v editoru stránky.');
         }
 
-        $this->assertWritablePage($page);
+        $this->assertWritablePage($page, requireExisting: false);
         app(WorkingCopyRestorer::class)->deleteUnpublished($page);
         Flash::success('Nepublikovaná stránka byla přesunuta do koše.');
 
@@ -1633,13 +1637,14 @@ class BuilderPages extends Controller
         ];
     }
 
-    private function assertWritablePage(BuilderPage $page): void
+    private function assertWritablePage(BuilderPage $page, bool $requireExisting = true): void
     {
         $this->assertPermission('humlnetcreative.pages.draft.edit', 'Nemáte oprávnění upravovat koncept stránky.');
         app(PageEditLockService::class)->assertWritable(
             $page,
             BackendAuth::getUser(),
             app(EditorSessionService::class)->id(),
+            $requireExisting,
         );
     }
 

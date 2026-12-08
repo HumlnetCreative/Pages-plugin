@@ -233,7 +233,7 @@ final class PageCommandService
             return;
         }
         $this->assertPermission($user, 'humlnetcreative.pages.draft.edit');
-        app(PageEditLockService::class)->assertWritable($page, $user, app(EditorSessionService::class)->id());
+        app(PageEditLockService::class)->assertWritable($page, $user, app(EditorSessionService::class)->id(), requireExisting: true);
 
         $operationPermission = match (true) {
             str_contains($command->name, 'reorder'), in_array($command->name, ['item.move', 'section.move'], true) => 'humlnetcreative.pages.structure.reorder',

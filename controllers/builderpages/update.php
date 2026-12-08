@@ -11,16 +11,20 @@
                 <?= $this->formRender() ?>
             </fieldset>
         </div>
-        <div class="form-buttons">
-            <div class="loading-indicator-container">
-                <a href="#" data-request="onReleaseLock" data-request-data="page_id: <?= (int) $builderPage->id ?>" data-load-indicator="Zavírám editor…">Zavřít editor</a>
+        <?php if ($pageReadOnly): ?>
+            <div class="form-buttons">
+                <a href="<?= Backend::url('humlnetcreative/pages/builderpages') ?>">Zpět na seznam</a>
             </div>
-        </div>
+        <?php endif ?>
         <?php if (!$pageReadOnly): ?>
-            <button type="button" hidden data-hucr-heartbeat data-request="onHeartbeat" data-request-data="page_id: <?= (int) $builderPage->id ?>"></button>
+            <button type="button" hidden data-hucr-heartbeat data-request="onHeartbeat" data-request-form="#hucr-editor-lock-form" data-request-data="page_id: <?= (int) $builderPage->id ?>"></button>
             <button type="button" hidden data-hucr-refresh-publication-preflight data-request="onRefreshPublicationPreflight" data-request-data="page_id: <?= (int) $builderPage->id ?>"></button>
         <?php endif ?>
     <?= Form::close() ?>
+    <?php if (!$pageReadOnly): ?>
+        <?= Form::open(['id' => 'hucr-editor-lock-form', 'hidden' => true]) ?>
+        <?= Form::close() ?>
+    <?php endif ?>
 <?php else: ?>
     <p class="flash-message static error"><?= e(trans($this->fatalError)) ?></p>
     <p><a href="<?= Backend::url('humlnetcreative/pages/builderpages') ?>" class="btn btn-default">Zpět na seznam</a></p>

@@ -253,6 +253,34 @@ final class PageRevisionWorkflowTest extends PluginTestCase
         $this->assertSame(1, PageAuditLog::where('page_id', $page->id)->where('action', 'lock.taken_over')->count());
     }
 
+    public function testReleasedLockCannotBeRecreatedByAnIdleEditor(): void
+    {
+        $page = $this->page('uvolneni-zamku', 'Uvolnění zámku');
+        $firstUser = $this->user('uvolnuje');
+        $secondUser = $this->user('prebira');
+        $firstSession = '11111111-1111-4111-8111-111111111111';
+        $secondSession = '22222222-2222-4222-8222-222222222222';
+        $service = app(PageEditLockService::class);
+
+        $this->assertTrue($service->acquire($page, $firstUser, $firstSession)->writable);
+        $this->assertFalse($service->release($page, $secondUser, $secondSession));
+        $this->assertFalse($service->release($page, $firstUser, $secondSession));
+        $this->assertTrue($service->release($page, $firstUser, $firstSession));
+        $this->assertNull($service->heartbeat($page, $firstUser, $firstSession));
+
+        try {
+            $service->assertWritable($page, $firstUser, $firstSession, requireExisting: true);
+            $this->fail('The stale editor could write without an active lock.');
+        } catch (\ApplicationException) {
+            $this->assertDatabaseMissing('humlnetcreative_pages_edit_locks', ['page_id' => $page->id]);
+        }
+
+        $this->assertTrue($service->acquire($page, $secondUser, $secondSession)->writable);
+        $this->assertFalse($service->heartbeat($page, $firstUser, $firstSession)->writable);
+        $this->assertTrue($service->heartbeat($page, $secondUser, $secondSession)->writable);
+        $this->assertSame($secondUser->id, PageEditLock::where('page_id', $page->id)->value('user_id'));
+    }
+
     private function page(string $slug, string $title): BuilderPage
     {
         return BuilderPage::create([

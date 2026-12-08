@@ -1219,12 +1219,14 @@
 
         const saveButton = form.querySelector('[data-hucr-save-primary]');
         const heartbeat = form.querySelector('[data-hucr-heartbeat]');
+        const releaseButton = form.querySelector('[data-hucr-release-lock]');
         const revisionStatus = form.querySelector('[data-hucr-revision-status]');
         const saveStatus = form.querySelector('[data-hucr-save-status]');
         const draftActions = form.querySelectorAll('[data-hucr-requires-draft]');
         const draftEnabledActions = form.querySelectorAll('[data-hucr-requires-draft-enabled]');
         let autosaveTimer = null;
         let saving = false;
+        let releasing = false;
 
         function markAsDraft() {
             showDraftState(revisionStatus);
@@ -1237,7 +1239,7 @@
             // They must never create a phantom draft immediately after publication.
             const canvasField = event.target.closest('[data-hucr-canvas]');
             const pageSetting = event.target.closest('[data-hucr-page-settings]');
-            if (!event.isTrusted || !saveButton || saving || event.target.closest('[data-control="popup"]') || (canvasField && !pageSetting)) {
+            if (!event.isTrusted || !saveButton || saving || releasing || event.target.closest('[data-control="popup"]') || (canvasField && !pageSetting)) {
                 return;
             }
             window.clearTimeout(autosaveTimer);
@@ -1258,8 +1260,16 @@
         if (window.jQuery) {
             window.jQuery(form)
                 .on('ajax:promise.hucrRevision', function(event) {
-                    if (event.detail?.context?.handler === 'onSave') {
+                    const handler = event.detail?.context?.handler;
+                    if (handler === 'onReleaseLock') {
+                        releasing = true;
+                        window.clearTimeout(autosaveTimer);
+                    }
+                    if (handler === 'onSave') {
                         saving = true;
+                        if (releaseButton) {
+                            releaseButton.disabled = true;
+                        }
                         window.clearTimeout(autosaveTimer);
                         if (saveStatus) {
                             saveStatus.textContent = 'Ukládám koncept…';
@@ -1269,6 +1279,9 @@
                 .on('ajax:done.hucrRevision', function(event) {
                     if (event.detail?.context?.handler === 'onSave') {
                         saving = false;
+                        if (releaseButton) {
+                            releaseButton.disabled = false;
+                        }
                         if (saveStatus) {
                             saveStatus.textContent = saveStatus.dataset.savedLabel || 'Koncept je uložený.';
                         }
@@ -1279,8 +1292,14 @@
                 })
                 .on('ajax:fail.hucrRevision', function(event) {
                     const handler = event.detail?.context?.handler;
+                    if (handler === 'onReleaseLock') {
+                        releasing = false;
+                    }
                     if (handler === 'onSave') {
                         saving = false;
+                        if (releaseButton) {
+                            releaseButton.disabled = false;
+                        }
                         if (saveStatus) {
                             saveStatus.textContent = 'Automatické uložení se nezdařilo.';
                         }
@@ -1297,7 +1316,7 @@
 
         if (heartbeat) {
             window.setInterval(function() {
-                if (document.visibilityState === 'visible') {
+                if (!releasing && document.visibilityState === 'visible') {
                     heartbeat.click();
                 }
             }, 60000);
